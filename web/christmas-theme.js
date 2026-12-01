@@ -101,15 +101,18 @@
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
     const compact = window.matchMedia('(max-width: 600px), (pointer: coarse)').matches;
-    const cap = compact ? 14 : 40;
-    const count = Math.min(cap, Math.max(8, Math.round(width / (compact ? 30 : 34))));
+    const cap = compact ? 90 : 140;
+    const density = compact ? 38000 : 70000;
+    const count = Math.min(cap, Math.max(compact ? 24 : 32, Math.round(width * height / density)));
     flakes = Array.from({ length: count }, () => ({
       x: Math.random() * width,
       y: Math.random() * height,
-      radius: 1.35 + Math.random() * 1.45,
+      radius: 3 + Math.random() * 2.8,
       speed: 0.16 + Math.random() * 0.35,
       drift: 0.25 + Math.random() * 0.6,
       phase: Math.random() * Math.PI * 2,
+      rotation: Math.random() * Math.PI,
+      rotationSpeed: (Math.random() - 0.5) * 0.006,
       opacity: 0.3 + Math.random() * 0.4,
       champagne: Math.random() < 0.2
     }));
@@ -135,20 +138,43 @@
     flakes.forEach(flake => {
       flake.y += flake.speed;
       flake.x += Math.sin(time * 0.0003 + flake.phase) * flake.drift * 0.08;
-      if (flake.y > height + 4) {
-        flake.y = -4;
+      flake.rotation += flake.rotationSpeed;
+      if (flake.y > height + flake.radius) {
+        flake.y = -flake.radius;
         flake.x = Math.random() * width;
       }
-      if (flake.x < -4) flake.x = width + 4;
-      if (flake.x > width + 4) flake.x = -4;
+      if (flake.x < -flake.radius) flake.x = width + flake.radius;
+      if (flake.x > width + flake.radius) flake.x = -flake.radius;
 
-      context.beginPath();
-      context.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
-      context.fillStyle = flake.champagne
-        ? `rgba(222, 198, 155, ${flake.opacity})`
-        : `rgba(255, 255, 255, ${flake.opacity})`;
-      context.fill();
+      drawSnowflake(flake);
     });
+  }
+
+  function drawSnowflake(flake) {
+    context.save();
+    context.translate(flake.x, flake.y);
+    context.rotate(flake.rotation);
+    context.strokeStyle = flake.champagne
+      ? `rgba(222, 198, 155, ${flake.opacity})`
+      : `rgba(255, 255, 255, ${flake.opacity})`;
+    context.lineWidth = 0.8;
+    context.lineCap = 'round';
+
+    for (let arm = 0; arm < 6; arm += 1) {
+      context.save();
+      context.rotate(arm * Math.PI / 3);
+      context.beginPath();
+      context.moveTo(0, 0);
+      context.lineTo(0, -flake.radius);
+      context.moveTo(0, -flake.radius * 0.48);
+      context.lineTo(-flake.radius * 0.28, -flake.radius * 0.72);
+      context.moveTo(0, -flake.radius * 0.48);
+      context.lineTo(flake.radius * 0.28, -flake.radius * 0.72);
+      context.stroke();
+      context.restore();
+    }
+
+    context.restore();
   }
 
   function startSnow() {
