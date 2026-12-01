@@ -1,0 +1,108 @@
+.christmas-mode {
+  --christmas-green: #24483a;
+  --christmas-red: #7b263b;
+  --christmas-gold: #b29668;
+}
+
+.christmas-season-banner {
+  position: relative;
+  z-index: 4;
+}
+
+.christmas-banner-message {
+  display: grid;
+  gap: 1px;
+}
+
+.christmas-banner-message strong {
+  font: 500 18px/1.1 "Playfair Display", Georgia, serif;
+  letter-spacing: 0.04em;
+}
+
+.christmas-banner-message > span {
+  color: #f7e9e8;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.christmas-banner-star {
+  color: #e7d3a8;
+  font-size: 15px;
+}
+
+.christmas-mode .announcement {
+  box-shadow: inset 0 -2px 0 var(--christmas-gold);
+}
+
+.christmas-mode .brand {
+  position: relative;
+}
+
+.christmas-mode .brand::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -0.8em;
+  width: 8px;
+  height: 8px;
+  background: var(--christmas-gold);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+.christmas-snow {
+  position: fixed;
+  z-index: 2;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  pointer-events: none;
+}
+
+.christmas-mode main a,
+.christmas-mode main button,
+.christmas-mode main input,
+.christmas-mode main select,
+.christmas-mode main textarea,
+.christmas-mode header a,
+.christmas-mode header button,
+.christmas-mode footer a,
+.christmas-mode footer button {
+  position: relative;
+  z-index: 3;
+}
+
+.christmas-mode .wa,
+.christmas-mode .panel,
+.christmas-mode .shade,
+.christmas-mode dialog {
+  z-index: 4;
+}
+
+.christmas-mode :focus-visible {
+  outline-color: #315b49;
+}
+
+@media (max-width: 600px) {
+  .christmas-season-banner {
+    min-height: 50px;
+    gap: 8px;
+    padding: 7px 10px;
+  }
+
+  .christmas-banner-message strong {
+    font-size: 16px;
+  }
+
+  .christmas-banner-message > span {
+    font-size: 9px;
+    letter-spacing: 0.07em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .christmas-snow {
+    display: none;
+  }
+}

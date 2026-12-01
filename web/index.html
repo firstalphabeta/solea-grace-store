@@ -175,7 +175,7 @@ footer{padding:36px 0;color:var(--mut);font-size:12px;border-top:1px solid var(-
 <script>
 const $=s=>document.querySelector(s);
 const BRAND_VIDEO_URL='';
-const DEMO_CATALOG={settings:{business_name:'Soléa Grace',whatsapp_number:'233596117844'},categories:['Earrings','Necklaces','Bracelets','Sets','Charms'],products:[
+const DEMO_CATALOG={settings:{business_name:'Soléa Grace',whatsapp_number:'233596117844',christmas_mode:false},categories:['Earrings','Necklaces','Bracelets','Sets','Charms'],products:[
  {id:'demo-1',name:'A Drop of Grace — Purple Blue',category:'Earrings',description:'A graceful pair of artisan-made drops in rich purple and blue, designed to add colour and meaning to your day.',image:'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?auto=format&fit=crop&w=800&q=80',badge:'Sale',featured:true,variants:[{id:'demo-v1',label:'One size',price:100,compareAtPrice:150,inStock:true,stock:8}]},
  {id:'demo-2',name:'Mosaic Drops',category:'Earrings',description:'Colourful mosaic-inspired statement earrings with a light, easy-to-wear feel.',image:'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?auto=format&fit=crop&w=800&q=80',badge:'New',featured:true,variants:[{id:'demo-v2',label:'One size',price:90,inStock:true,stock:6}]},
  {id:'demo-3',name:'Prism Drops',category:'Earrings',description:'A joyful geometric design that catches the light from every angle.',image:'https://images.unsplash.com/photo-1617038220319-276d3cfab638?auto=format&fit=crop&w=800&q=80',badge:'New',featured:true,variants:[{id:'demo-v3',label:'One size',price:50,inStock:true,stock:10}]},
@@ -196,6 +196,7 @@ const DEMO_CATALOG={settings:{business_name:'Soléa Grace',whatsapp_number:'2335
 let CAT={products:[],categories:[],settings:{}},cart=JSON.parse(localStorage.getItem('cart')||'[]');
 const money=n=>'GHS '+Number(n).toLocaleString('en-GH',{minimumFractionDigits:2,maximumFractionDigits:2});
 function h(t,a,...k){const e=document.createElement(t);Object.entries(a||{}).forEach(([x,v])=>{if(x.startsWith('on'))e.addEventListener(x.slice(2),v);else if(x==='class')e.className=v;else if(v!==null&&v!==undefined&&v!==false)e.setAttribute(x,v===true?'':v)});k.flat().forEach(c=>e.append(c));return e}
+function setHolidayTheme(enabled){if(typeof window.setChristmasThemeEnabled==='function')window.setChristmasThemeEnabled(enabled===true);else window.addEventListener('christmas-theme-ready',()=>window.setChristmasThemeEnabled(enabled===true),{once:true})}
 async function api(action,d){const r=await fetch(CFG.API_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action,...d})});return r.json()}
 const whatsappNumber=()=>String(CFG.WHATSAPP_NUMBER||CAT.settings.whatsapp_number||'').replace(/\D/g,'');
 const wa=t=>{const n=whatsappNumber();return n?'https://wa.me/'+n+'?text='+encodeURIComponent(t):''};
@@ -318,10 +319,13 @@ $('#cf').onsubmit=async e=>{
  catch(error){status.textContent='We could not send your request. Please check your connection and try again.'}
  finally{button.disabled=false}
 };
-(async()=>{save();updateWhatsapp();if(!CFG.API_URL){CAT=DEMO_CATALOG;$('#previewNote').style.display='block';fillCategories();render();return}
+(async()=>{save();updateWhatsapp();if(!CFG.API_URL){CAT=DEMO_CATALOG;setHolidayTheme(CAT.settings.christmas_mode===true);$('#previewNote').style.display='block';fillCategories();render();return}
  try{CAT=await (await fetch(CFG.API_URL)).json()}catch(e){$('#empty').hidden=false;$('#empty').textContent='Could not load products. Check your internet connection and try again.';return}
+ setHolidayTheme(CAT.settings.christmas_mode===true);
  $('#brand').textContent=CAT.settings.business_name||'Soléa Grace';if(CAT.settings.business_name)document.title=CAT.settings.business_name+' | Faith-inspired artisan jewellery';
  if(Array.isArray(CAT.stories))renderStories(CAT.stories);
  fillCategories();
  updateWhatsapp();render()})();
-</script></body></html>
+</script>
+<script src="christmas-theme.js" defer></script>
+</body></html>
