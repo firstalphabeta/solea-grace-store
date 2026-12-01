@@ -1,6 +1,7 @@
 /** Jewellery store backend (Google Apps Script). Bound to the Google Sheet. See README. */
 const S = {
   Products:['product_id','name','category','description','image_url','active','featured','created_at','badge'],
+  Product_Images:['image_id','product_id','image_url','position'],
   Product_Variants:['variant_id','product_id','label','sku','price','cost','stock','min_stock','active'],
   Categories:['category_id','name'],
   Orders:['order_id','reference','client_key','created_at','customer_id','name','phone','email','address','region','method','subtotal','discount','delivery_fee','total','amount_paid','payment_status','order_status','delivery_status','notes','discount_code'],
@@ -10,6 +11,7 @@ const S = {
   Payments:['payment_id','order_id','type','amount','method','paid_at','reference','note','admin'],
   Order_History:['history_id','order_id','field','old_value','new_value','admin','created_at'],
   Discounts:['code','type','value','min_order','max_uses','used','starts','expires','active'],
+  Featured_Stories:['story_id','eyebrow','title','description','image_url','image_alt','button_label','button_url','position','active','created_at'],
   Custom_Orders:['request_id','created_at','name','phone','email','type','material','colour','size','budget','description','status'],
   Expenses:['expense_id','date','category','description','amount','method','reference','notes'],
   Settings:['key','value'],
@@ -23,7 +25,15 @@ function setup(){ // run once from the editor
     if(s.getLastRow()===0){s.appendRow(S[n]);s.setFrozenRows(1);}
     const headers=s.getRange(1,1,1,Math.max(s.getLastColumn(),1)).getValues()[0];
     S[n].filter(k=>headers.indexOf(k)<0).forEach(k=>s.getRange(1,s.getLastColumn()+1).setValue(k));});
-  if(sh('Settings').getLastRow()<2) [['business_name',''],['whatsapp_number',''],['delivery_fee_accra',''],['delivery_fee_other',''],['low_stock_default','3']].forEach(r=>sh('Settings').appendRow(r));
+  if(sh('Settings').getLastRow()<2) [['business_name',''],['whatsapp_number',''],['delivery_fee_accra',''],['delivery_fee_other',''],['low_stock_default','3'],['christmas_mode','true']].forEach(r=>sh('Settings').appendRow(r));
+  if(!Object.prototype.hasOwnProperty.call(settings(),'christmas_mode')) sh('Settings').appendRow(['christmas_mode','true']);
+  if(sh('Featured_Stories').getLastRow()<2){
+    [
+      {eyebrow:'The everyday collection',title:'Little reminders of what matters',description:'Thoughtful, artisan-made jewellery with faith and meaning woven into every design.',image_url:'https://images.unsplash.com/photo-1611652022419-a9419f74343d?auto=format&fit=crop&w=1200&q=80',image_alt:'Delicate artisan necklace worn as an everyday piece',button_label:'Discover the collection',button_url:'#shop',position:1,active:true},
+      {eyebrow:'Made to celebrate',title:'Colour, joy & a touch of grace',description:'Find a special gift or choose a bright new favourite to make your own.',image_url:'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?auto=format&fit=crop&w=1200&q=80',image_alt:'A collection of elegant earrings and jewellery',button_label:'Shop new favourites',button_url:'#shop',position:2,active:true},
+      {eyebrow:'Your idea, lovingly made',title:'A custom piece, just for you',description:'Dreaming of a unique colour, charm or combination? Let’s make something meaningful.',image_url:'https://images.unsplash.com/photo-1617038220319-276d3cfab638?auto=format&fit=crop&w=1200&q=80',image_alt:'Handcrafted gold-tone jewellery arranged together',button_label:'Create a custom piece',button_url:'#custom',position:3,active:true}
+    ].forEach((story,index)=>add('Featured_Stories',Object.assign({story_id:uid('STORY'),created_at:now()},story)));
+  }
   refreshDashboard();
 }
 function authorizeImageUploads(){DriveApp.getRootFolder().getName();}
@@ -31,6 +41,16 @@ function createAdmin(){ // edit the two values, run once, then delete them from 
   const email='owner@example.com', password='CHANGE-ME-12chars+';
   const salt=Utilities.getUuid();
   add('Admin_Users',{email:email.toLowerCase(),salt:salt,hash:hash(salt,password),role:'owner'});
+}
+function resetAdminCredentials(){ // set new values, run once, then remove the password from the script
+  const email='owner@example.com', password='CHANGE-ME-12chars+';
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||password.length<12)throw new Error('Enter a valid email and a password of at least 12 characters.');
+  const sheet=sh('Admin_Users');
+  if(!sheet)throw new Error('Run setup() first to create the Admin_Users sheet.');
+  const lastRow=sheet.getLastRow();
+  if(lastRow>1)sheet.getRange(2,1,lastRow-1,S.Admin_Users.length).clearContent();
+  const salt=Utilities.getUuid();
+  add('Admin_Users',{email:email.trim().toLowerCase(),salt:salt,hash:hash(salt,password),role:'owner'});
 }
 const sh=n=>SpreadsheetApp.getActive().getSheetByName(n);
 function rows(n){const v=sh(n).getDataRange().getValues();const h=v.shift();return v.map((r,i)=>{const o={_row:i+2};h.forEach((k,j)=>o[k]=r[j]);return o;});}
@@ -44,18 +64,36 @@ const uid=p=>p+'-'+Utilities.getUuid().slice(0,8).toUpperCase();
 const now=()=>new Date().toISOString();
 function hash(salt,pw){return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,salt+pw).map(b=>('0'+(b&255).toString(16)).slice(-2)).join('');}
 function settings(){const o={};rows('Settings').forEach(r=>o[r.key]=r.value);return o;}
+function christmasModeEnabled(currentSettings){
+  const values=currentSettings||settings();
+  if(!Object.prototype.hasOwnProperty.call(values,'christmas_mode'))return true;
+  const value=values.christmas_mode;
+  return value===true||String(value).toLowerCase()==='true';
+}
+function setChristmasMode(d){
+  if(typeof d.enabled!=='boolean')return fail('Choose whether to enable or disable the Christmas theme.');
+  const setting=rows('Settings').find(r=>r.key==='christmas_mode');
+  if(setting)setCell('Settings',setting._row,'value',String(d.enabled));
+  else sh('Settings').appendRow(['christmas_mode',String(d.enabled)]);
+  return {ok:true,enabled:d.enabled};
+}
 const out=o=>ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 const fail=m=>({ok:false,error:m});
 const digits=p=>String(p).replace(/[^\d+]/g,'');
 
 function doGet(){
-  const st=settings(), vs=rows('Product_Variants').filter(v=>v.active===true||v.active==='TRUE');
+  const st=settings(), vs=rows('Product_Variants').filter(v=>v.active===true||v.active==='TRUE'), imageRows=rows('Product_Images');
   const products=rows('Products').filter(p=>p.active===true||p.active==='TRUE').map(p=>({
     id:p.product_id,name:p.name,category:p.category,description:p.description,image:p.image_url,badge:p.badge||'',featured:p.featured===true,
+    images:[p.image_url,...imageRows.filter(i=>i.product_id===p.product_id).sort((a,b)=>(+a.position||0)-(+b.position||0)).map(i=>i.image_url)].filter(Boolean),
     variants:vs.filter(v=>v.product_id===p.product_id).map(v=>({id:v.variant_id,label:v.label,sku:v.sku,price:+v.price,inStock:+v.stock>0,stock:Math.min(+v.stock,10)}))}));
   const categories=Array.from(new Set(rows('Categories').map(c=>String(c.name||'').trim()).concat(products.map(p=>String(p.category||'').trim())).filter(Boolean)));
-  return out({ok:true,products:products,categories:categories,
-    settings:{business_name:st.business_name,whatsapp_number:st.whatsapp_number,delivery_fee_accra:Number(st.delivery_fee_accra)||0,delivery_fee_other:Number(st.delivery_fee_other)||0}});
+  const stories=rows('Featured_Stories').filter(s=>s.active===true||s.active==='TRUE').map(s=>({
+    id:s.story_id,eyebrow:s.eyebrow,title:s.title,description:s.description,image:s.image_url,imageAlt:s.image_alt,
+    buttonLabel:s.button_label,buttonUrl:s.button_url,position:Number(s.position)||0
+  })).sort((a,b)=>a.position-b.position);
+  return out({ok:true,products:products,categories:categories,stories:stories,
+    settings:{business_name:st.business_name,whatsapp_number:st.whatsapp_number,delivery_fee_accra:Number(st.delivery_fee_accra)||0,delivery_fee_other:Number(st.delivery_fee_other)||0,christmas_mode:christmasModeEnabled(st)}});
 }
 
 function doPost(e){
@@ -72,13 +110,23 @@ function doPost(e){
       if(!user||user.salt!==identity.salt){cache.remove('t:'+d.token);return out({ok:false,error:'Session expired. Please sign in again.',auth:false});}
       const fn={adminOrders:adminOrders,adminSummary:adminSummary,adminSetStatus:d=>locked(()=>setStatus(d,who)),
         adminPayment:d=>locked(()=>recordPayment(d,who)),adminAddExpense:addExpense,adminExpenses:()=>({ok:true,expenses:rows('Expenses').reverse().slice(0,200)}),
+        adminDashboard:adminDashboard,adminCustomers:adminCustomers,adminCustomOrders:adminCustomOrders,
+        adminSetCustomStatus:d=>locked(()=>setCustomStatus(d,who)),
         adminManualOrder:d=>locked(()=>manualOrder(d,who)),
         adminAccount:()=>({ok:true,email:who}),
+        adminChristmasSettings:()=>({ok:true,enabled:christmasModeEnabled()}),
+        adminSetChristmasMode:d=>locked(()=>setChristmasMode(d)),
         adminChangeCredentials:d=>locked(()=>changeCredentials(d,who,d.token)),
         adminProducts:adminProducts,adminCreateProduct:adminCreateProduct,adminUpdateProduct:adminUpdateProduct,
-        adminUpdateVariants:adminUpdateVariants,adminUploadImage:adminUploadImage}[d.action];
+        adminSetProductActive:adminSetProductActive,
+        adminUpdateVariants:adminUpdateVariants,adminUploadImage:adminUploadImage,
+        adminSaveProductGallery:d=>locked(()=>adminSaveProductGallery(d)),
+        adminDiscounts:adminDiscounts,adminSaveDiscount:d=>locked(()=>adminSaveDiscount(d)),
+        adminSetDiscountActive:d=>locked(()=>adminSetDiscountActive(d)),
+        adminFeaturedStories:adminFeaturedStories,adminSaveFeaturedStory:d=>locked(()=>adminSaveFeaturedStory(d)),
+        adminSetFeaturedStoryActive:d=>locked(()=>adminSetFeaturedStoryActive(d))}[d.action];
       const result=fn?fn(d):fail('Unknown action');
-      return out(result.ok&&['adminSetStatus','adminPayment','adminAddExpense','adminManualOrder','adminCreateProduct','adminUpdateProduct','adminUpdateVariants'].indexOf(d.action)>=0?refreshDashboardAfterWrite(result):result);
+      return out(result.ok&&['adminSetStatus','adminPayment','adminAddExpense','adminManualOrder','adminCreateProduct','adminUpdateProduct','adminSetProductActive','adminUpdateVariants','adminSaveProductGallery','adminSetDiscountActive','adminSaveDiscount','adminSetCustomStatus'].indexOf(d.action)>=0?refreshDashboardAfterWrite(result):result);
     }
     return out(fail('Unknown action'));
   }catch(err){console.error(err);return out(fail('Server error'));}
@@ -163,21 +211,127 @@ function adminOrders(){
   const items=rows('Order_Items'), os=rows('Orders').reverse().slice(0,200);
   return {ok:true,statuses:STATUSES,orders:os.map(o=>Object.assign({},o,{items:items.filter(i=>i.order_id===o.order_id)}))};
 }
+function adminCustomers(){
+  const live=rows('Orders').filter(o=>!['Cancelled','Returned'].includes(String(o.order_status)));
+  const byCustomer={};
+  live.forEach(o=>{
+    const key=String(o.customer_id||o.phone||o.email||o.name);
+    if(!byCustomer[key])byCustomer[key]={orders:0,spent:0,lastOrder:'',lastOrderTime:0};
+    byCustomer[key].orders++;
+    byCustomer[key].spent+=Number(o.total)||0;
+    const time=new Date(o.created_at).getTime();
+    if(time>byCustomer[key].lastOrderTime){byCustomer[key].lastOrderTime=time;byCustomer[key].lastOrder=isNaN(time)?'':new Date(time).toISOString();}
+  });
+  return {ok:true,customers:rows('Customers').map(c=>Object.assign({},c,byCustomer[String(c.customer_id)]||{orders:0,spent:0,lastOrder:''})).reverse().slice(0,500)};
+}
+function adminCustomOrders(){
+  return {ok:true,statuses:['New','Contacted','Quoted','In Progress','Completed','Closed'],
+    requests:rows('Custom_Orders').reverse().slice(0,300)};
+}
+function setCustomStatus(d,who){
+  const request=rows('Custom_Orders').find(r=>r.request_id===d.requestId);
+  const statuses=['New','Contacted','Quoted','In Progress','Completed','Closed'];
+  if(!request)return fail('Custom request not found');
+  if(statuses.indexOf(d.status)<0)return fail('Invalid custom request status');
+  setCell('Custom_Orders',request._row,'status',d.status);
+  return {ok:true};
+}
+function adminDashboard(d){
+  d=d||{};
+  const summary=adminSummary(d), tz=Session.getScriptTimeZone();
+  const today=new Date(), from=d.from?new Date(d.from+'T00:00:00'):new Date(today.getFullYear(),today.getMonth(),today.getDate()-6);
+  const to=d.to?new Date(d.to+'T00:00:00'):today;
+  const days=Math.floor((to-from)/86400000)+1;
+  if(isNaN(from.getTime())||isNaN(to.getTime())||days<1||days>31)return fail('Choose a valid date range of 31 days or less.');
+  const series={};
+  for(let offset=0;offset<days;offset++){
+    const date=new Date(from.getFullYear(),from.getMonth(),from.getDate()+offset);
+    const key=Utilities.formatDate(date,tz,'yyyy-MM-dd');
+    series[key]={date:key,sales:0,received:0,expenses:0,orders:0};
+  }
+  const orders=rows('Orders'), live=orders.filter(o=>!['Cancelled','Returned'].includes(String(o.order_status)));
+  live.forEach(o=>{
+    const date=new Date(o.created_at);
+    if(isNaN(date.getTime()))return;
+    const key=Utilities.formatDate(date,tz,'yyyy-MM-dd');
+    if(series[key]){series[key].sales+=Number(o.total)||0;series[key].received+=Number(o.amount_paid)||0;series[key].orders++;}
+  });
+  rows('Expenses').forEach(e=>{
+    const key=String(e.date||'').slice(0,10);
+    if(series[key])series[key].expenses+=Number(e.amount)||0;
+  });
+  const liveIds={};live.forEach(o=>{
+    const date=new Date(o.created_at),key=isNaN(date.getTime())?'':Utilities.formatDate(date,tz,'yyyy-MM-dd');
+    if(series[key])liveIds[o.order_id]=true;
+  });
+  const top={};
+  rows('Order_Items').filter(i=>liveIds[i.order_id]).forEach(i=>{
+    const name=String(i.product_name||'Unnamed product');
+    top[name]=(top[name]||0)+(Number(i.qty)||0);
+  });
+  const products=rows('Products'), variants=rows('Product_Variants');
+  const names={};products.forEach(p=>names[p.product_id]=p.name);
+  const lowStock=variants.filter(v=>(v.active===true||v.active==='TRUE')&&Number(v.stock)<=Number(v.min_stock||0))
+    .map(v=>({product:names[v.product_id]||'Product',variant:v.label||'',stock:Number(v.stock)||0,minStock:Number(v.min_stock)||0}));
+  const requests=rows('Custom_Orders');
+  return {ok:true,summary:summary,series:Object.keys(series).map(k=>series[k]),customers:rows('Customers').length,
+    products:products.filter(p=>p.active===true||p.active==='TRUE').length,
+    openRequests:requests.filter(r=>!['Completed','Closed','Cancelled'].includes(String(r.status))).length,
+    topProducts:Object.keys(top).map(name=>({name:name,quantity:top[name]})).sort((a,b)=>b.quantity-a.quantity).slice(0,5),
+    lowStockCount:lowStock.length,lowStock:lowStock.slice(0,8),recentOrders:orders.slice(-6).reverse()};
+}
 function adminProducts(){
-  const variants=rows('Product_Variants');
-  return {ok:true,products:rows('Products').map(p=>({id:p.product_id,name:p.name,category:p.category||'',description:p.description||'',badge:p.badge||'',image:p.image_url||'',active:p.active===true||p.active==='TRUE',featured:p.featured===true||p.featured==='TRUE',
+  const variants=rows('Product_Variants'),imageRows=rows('Product_Images');
+  return {ok:true,products:rows('Products').map(p=>({id:p.product_id,name:p.name,category:p.category||'',description:p.description||'',badge:p.badge||'',image:p.image_url||'',images:[p.image_url,...imageRows.filter(i=>i.product_id===p.product_id).sort((a,b)=>(+a.position||0)-(+b.position||0)).map(i=>i.image_url)].filter(Boolean),imageIds:['primary',...imageRows.filter(i=>i.product_id===p.product_id).sort((a,b)=>(+a.position||0)-(+b.position||0)).map(i=>i.image_id)],active:p.active===true||p.active==='TRUE',featured:p.featured===true||p.featured==='TRUE',
     variants:variants.filter(v=>v.product_id===p.product_id).map(v=>({id:v.variant_id,label:v.label||'',sku:v.sku||'',price:v.price,cost:v.cost,stock:v.stock,minStock:v.min_stock,active:v.active===true||v.active==='TRUE'}))})).sort((a,b)=>String(a.name).localeCompare(String(b.name)))};
+}
+function adminSaveProductGallery(d){
+  const p=rows('Products').find(x=>x.product_id===d.productId);
+  if(!p)return fail('Product not found');
+  if(!Array.isArray(d.images)||d.images.length>8)return fail('A product can have up to 8 photos');
+  const current=productImageRows(p.product_id),byId={'primary':p.image_url};
+  current.forEach(image=>byId[image.image_id]=image.image_url);
+  const seen={},ordered=[];let totalDataLength=0;
+  for(const image of d.images){
+    if(!image||typeof image!=='object')return fail('Invalid product photo data');
+    if(image.data){
+      totalDataLength+=String(image.data).length;
+      if(!['image/jpeg','image/png','image/webp','image/gif'].includes(String(image.mimeType||'').toLowerCase()))return fail('Choose a JPG, PNG, WebP or GIF image');
+      if(totalDataLength>8*1024*1024)return fail('Product photo uploads must total 6 MB or less');
+    }else{
+      const id=String(image.id||'');
+      if(!Object.prototype.hasOwnProperty.call(byId,id)||seen[id])return fail('A photo changed. Reload the product and try again.');
+      seen[id]=true;
+    }
+  }
+  for(const image of d.images){
+    if(image.data){
+      const uploaded=saveProductImage(image.fileName,image.mimeType,image.data);
+      if(!uploaded.ok)return uploaded;
+      ordered.push({id:uid('IMG'),url:uploaded.image});
+    }else{
+      const id=String(image.id||'');
+      ordered.push({id:id,url:byId[id]});
+    }
+  }
+  const sheet=sh('Product_Images');
+  current.slice().reverse().forEach(image=>sheet.deleteRow(image._row));
+  setCell('Products',p._row,'image_url',ordered.length?ordered[0].url:'');
+  ordered.slice(1).forEach((image,index)=>add('Product_Images',{image_id:image.id==='primary'?uid('IMG'):image.id,product_id:p.product_id,image_url:image.url,position:index+1}));
+  return {ok:true,images:ordered.map(image=>image.url)};
 }
 function adminUpdateProduct(d){
   const p=rows('Products').find(x=>x.product_id===d.productId);
   if(!p)return fail('Product not found');
   const name=String(d.name===undefined?p.name:d.name||'').trim(),description=String(d.description===undefined?p.description:d.description||'').trim();
-  const category=String(d.category||'').trim(),badge=String(d.badge||'').trim(),image=String(d.imageUrl||'').trim();
+  const category=String(d.category===undefined?p.category:d.category||'').trim(),badge=String(d.badge===undefined?p.badge:d.badge||'').trim();
+  let image=String(d.imageUrl===undefined?p.image_url:d.imageUrl||'').trim();
   if(!name||name.length>150)return fail('Product name is required and must be 150 characters or fewer');
   if(description.length>2000)return fail('Description must be 2000 characters or fewer');
   if(category.length>100)return fail('Category must be 100 characters or fewer');
   if(['','New','Limited Edition','Sale','Sold out'].indexOf(badge)<0)return fail('Choose a valid product badge');
   if(image.length>2000||image&&!/^https?:\/\/\S+$/i.test(image))return fail('Enter a valid http or https image URL');
+  if(d.imageData){const uploaded=saveProductImage(d.fileName,d.mimeType,d.imageData);if(!uploaded.ok)return uploaded;image=uploaded.image;}
   setCell('Products',p._row,'name',name);
   setCell('Products',p._row,'category',category);
   setCell('Products',p._row,'description',description);
@@ -186,6 +340,60 @@ function adminUpdateProduct(d){
   setCell('Products',p._row,'active',d.active===undefined?p.active:d.active===true);
   setCell('Products',p._row,'featured',d.featured===undefined?p.featured:d.featured===true);
   return {ok:true};
+}
+function adminSetProductActive(d){
+  const p=rows('Products').find(x=>x.product_id===d.productId);
+  if(!p)return fail('Product not found');
+  if(typeof d.active!=='boolean')return fail('Choose whether the product should be visible');
+  setCell('Products',p._row,'active',d.active);
+  return {ok:true,active:d.active};
+}
+function adminFeaturedStories(){
+  return {ok:true,stories:rows('Featured_Stories').map(s=>({
+    id:s.story_id,eyebrow:String(s.eyebrow||''),title:String(s.title||''),description:String(s.description||''),
+    image:String(s.image_url||''),imageAlt:String(s.image_alt||''),buttonLabel:String(s.button_label||''),
+    buttonUrl:String(s.button_url||''),position:Number(s.position)||0,active:s.active===true||s.active==='TRUE'
+  })).sort((a,b)=>a.position-b.position||a.title.localeCompare(b.title))};
+}
+function adminSaveFeaturedStory(d){
+  const id=String(d.storyId||'').trim(),current=id?rows('Featured_Stories').find(s=>s.story_id===id):null;
+  if(id&&!current)return fail('Featured story not found. Reload and try again.');
+  if(!current&&rows('Featured_Stories').length>=20)return fail('You can save up to 20 featured stories.');
+  const imageData=String(d.imageData||'');
+  const story={
+    eyebrow:String(d.eyebrow||'').trim(),title:String(d.title||'').trim(),description:String(d.description||'').trim(),
+    image:String(d.image||'').trim(),imageAlt:String(d.imageAlt||'').trim(),
+    buttonLabel:String(d.buttonLabel||'').trim(),buttonUrl:String(d.buttonUrl||'').trim(),
+    position:Number(d.position),active:d.active===true
+  };
+  if(!story.eyebrow||story.eyebrow.length>80)return fail('Add a short label of 80 characters or fewer.');
+  if(!story.title||story.title.length>120)return fail('Add a headline of 120 characters or fewer.');
+  if(!story.description||story.description.length>500)return fail('Add a description of 500 characters or fewer.');
+  if((!story.image&&!imageData)||(story.image&&(!/^https:\/\/\S+$/i.test(story.image)||story.image.length>2000)))return fail('Upload an image or use a valid HTTPS image URL.');
+  if(story.imageAlt.length>200)return fail('Image description must be 200 characters or fewer.');
+  if(!story.buttonLabel||story.buttonLabel.length>50)return fail('Add a button label of 50 characters or fewer.');
+  if(story.buttonUrl.length>500||!(/^(https:\/\/\S+|\/(?!\/)[^\s]*|#[A-Za-z0-9_-]+)$/i).test(story.buttonUrl))return fail('Use an HTTPS link or a site path such as #shop.');
+  if(!Number.isInteger(story.position)||story.position<1||story.position>20)return fail('Display order must be a whole number from 1 to 20.');
+  if(imageData){
+    const uploaded=saveProductImage(d.fileName,d.mimeType,imageData);
+    if(!uploaded.ok)return uploaded;
+    story.image=uploaded.image;
+  }
+  if(current){
+    const values={eyebrow:story.eyebrow,title:story.title,description:story.description,image_url:story.image,image_alt:story.imageAlt,button_label:story.buttonLabel,button_url:story.buttonUrl,position:story.position,active:story.active};
+    Object.keys(values).forEach(key=>setCell('Featured_Stories',current._row,key,values[key]));
+    return {ok:true,id:id};
+  }
+  const newId=uid('STORY');
+  add('Featured_Stories',{story_id:newId,eyebrow:story.eyebrow,title:story.title,description:story.description,image_url:story.image,image_alt:story.imageAlt,button_label:story.buttonLabel,button_url:story.buttonUrl,position:story.position,active:story.active,created_at:now()});
+  return {ok:true,id:newId};
+}
+function adminSetFeaturedStoryActive(d){
+  const story=rows('Featured_Stories').find(s=>s.story_id===d.storyId);
+  if(!story)return fail('Featured story not found. Reload and try again.');
+  if(typeof d.active!=='boolean')return fail('Choose whether the story should be visible.');
+  setCell('Featured_Stories',story._row,'active',d.active);
+  return {ok:true,active:d.active};
 }
 function catalogVariants(input){
   if(!Array.isArray(input)||!input.length||input.length>30)return {error:'Add between 1 and 30 price/stock options'};
@@ -205,13 +413,15 @@ function catalogVariants(input){
 }
 function adminCreateProduct(d){
   const name=String(d.name||'').trim(),category=String(d.category||'').trim(),description=String(d.description||'').trim();
-  const badge=String(d.badge||'').trim(),image=String(d.imageUrl||'').trim(),prepared=catalogVariants(d.variants);
+  const badge=String(d.badge||'').trim(),imageUrl=String(d.imageUrl||'').trim(),prepared=catalogVariants(d.variants);
   if(!name||name.length>150)return fail('Product name is required and must be 150 characters or fewer');
   if(category.length>100)return fail('Category must be 100 characters or fewer');
   if(description.length>2000)return fail('Description must be 2000 characters or fewer');
   if(['','New','Limited Edition','Sale','Sold out'].indexOf(badge)<0)return fail('Choose a valid product badge');
-  if(image.length>2000||image&&!/^https?:\/\/\S+$/i.test(image))return fail('Enter a valid http or https image URL');
+  if(imageUrl.length>2000||imageUrl&&!/^https?:\/\/\S+$/i.test(imageUrl))return fail('Enter a valid http or https image URL');
   if(prepared.error)return fail(prepared.error);
+  let image=imageUrl;
+  if(d.imageData){const uploaded=saveProductImage(d.fileName,d.mimeType,d.imageData);if(!uploaded.ok)return uploaded;image=uploaded.image;}
   const productId=uid('PRD');
   add('Products',{product_id:productId,name:name,category:category,description:description,image_url:image,active:d.active!==false,featured:d.featured===true,created_at:now(),badge:badge});
   prepared.variants.forEach(v=>add('Product_Variants',{variant_id:uid('VAR'),product_id:productId,label:v.label,sku:v.sku,price:v.price,cost:v.cost,stock:v.stock,min_stock:v.minStock,active:v.active}));
@@ -235,15 +445,57 @@ function adminUpdateVariants(d){
 function adminUploadImage(d){
   const p=rows('Products').find(x=>x.product_id===d.productId);
   if(!p)return fail('Product not found');
-  const mime=String(d.mimeType||'').toLowerCase(),data=String(d.data||'');
+  const uploaded=saveProductImage(d.fileName,d.mimeType,d.data);
+  if(!uploaded.ok)return uploaded;
+  setCell('Products',p._row,'image_url',uploaded.image);
+  return uploaded;
+}
+function productImageRows(productId){return rows('Product_Images').filter(i=>i.product_id===productId).sort((a,b)=>(+a.position||0)-(+b.position||0));}
+function adminDiscounts(){
+  return {ok:true,discounts:rows('Discounts').map(d=>({code:String(d.code||''),type:d.type,value:Number(d.value)||0,minOrder:Number(d.min_order)||0,maxUses:Number(d.max_uses)||0,used:Number(d.used)||0,starts:formatDiscountDate(d.starts),expires:formatDiscountDate(d.expires),active:d.active===true||d.active==='TRUE'})).sort((a,b)=>a.code.localeCompare(b.code))};
+}
+function formatDiscountDate(value){
+  if(!value)return '';
+  const date=value instanceof Date?value:new Date(value);
+  return isNaN(date.getTime())?String(value).slice(0,10):Utilities.formatDate(date,Session.getScriptTimeZone(),'yyyy-MM-dd');
+}
+function adminSaveDiscount(d){
+  const original=String(d.originalCode||'').trim().toUpperCase(),code=String(d.code||'').trim().toUpperCase();
+  const type=String(d.type||''),value=Number(d.value),minOrder=Number(d.minOrder||0),maxUses=Number(d.maxUses||0);
+  const starts=String(d.starts||''),expires=String(d.expires||'');
+  if(!/^[A-Z0-9_-]{3,40}$/.test(code))return fail('Use 3–40 letters, numbers, hyphens or underscores for the code');
+  if(['percent','fixed'].indexOf(type)<0)return fail('Choose a percentage or fixed-amount discount');
+  if(!Number.isFinite(value)||value<=0||(type==='percent'&&value>100))return fail(type==='percent'?'Percentage must be greater than 0 and no more than 100':'Discount amount must be greater than 0');
+  if(!Number.isFinite(minOrder)||minOrder<0)return fail('Minimum order cannot be negative');
+  if(!Number.isInteger(maxUses)||maxUses<0)return fail('Maximum uses must be 0 (unlimited) or a whole number');
+  const parseDate=(s,endOfDay)=>{if(!s)return null;const date=new Date(s+(endOfDay?'T23:59:59':'T00:00:00'));return isNaN(date.getTime())?null:date;};
+  const startDate=parseDate(starts,false),endDate=parseDate(expires,true);
+  if(starts&&!startDate||expires&&!endDate)return fail('Enter valid promotion dates');
+  if(startDate&&endDate&&startDate>endDate)return fail('The end date must be on or after the start date');
+  const all=rows('Discounts'),current=original?all.find(x=>String(x.code).toUpperCase()===original):null;
+  if(original&&!current)return fail('Promotion not found. Reload and try again.');
+  if(all.some(x=>String(x.code).toUpperCase()===code&&x!==current))return fail('That discount code already exists');
+  const values={code:code,type:type,value:value,min_order:minOrder,max_uses:maxUses,used:current?Number(current.used)||0:0,starts:startDate||'',expires:endDate||'',active:d.active===true};
+  if(current)Object.keys(values).forEach(key=>setCell('Discounts',current._row,key,values[key]));
+  else add('Discounts',values);
+  return {ok:true,code:code};
+}
+function adminSetDiscountActive(d){
+  const code=String(d.code||'').trim().toUpperCase(),discount=rows('Discounts').find(x=>String(x.code).toUpperCase()===code);
+  if(!discount)return fail('Promotion not found. Reload and try again.');
+  if(typeof d.active!=='boolean')return fail('Choose whether the promotion should be active');
+  setCell('Discounts',discount._row,'active',d.active);
+  return {ok:true,active:d.active};
+}
+function saveProductImage(fileName,mimeType,data){
+  const mime=String(mimeType||'').toLowerCase();data=String(data||'');
   if(['image/jpeg','image/png','image/webp','image/gif'].indexOf(mime)<0)return fail('Choose a JPG, PNG, WebP or GIF image');
   if(!data||data.length>Math.ceil(5*1024*1024*4/3))return fail('Image must be 5 MB or smaller');
   try{
-    const safeName=String(d.fileName||'product-image').replace(/[^\w.-]/g,'_').slice(0,100)||'product-image';
+    const safeName=String(fileName||'product-image').replace(/[^\w.-]/g,'_').slice(0,100)||'product-image';
     const file=DriveApp.createFile(Utilities.newBlob(Utilities.base64Decode(data),mime,safeName));
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK,DriveApp.Permission.VIEW);
     const image='https://drive.google.com/uc?export=view&id='+file.getId();
-    setCell('Products',p._row,'image_url',image);
     return {ok:true,image:image};
   }catch(err){
     console.error('Product image upload failed: '+err);
