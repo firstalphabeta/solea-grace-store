@@ -76,6 +76,13 @@ GitHub Pages hosts the public storefront only; it does not run the Apps Script b
 - The web admin workspace includes an overview with date filters (up to 31 days for the daily chart), recent orders, top sellers and low-stock alerts; searchable/order-management tools; product and customer lists; promotion management; custom request status tracking; and expense entry/history. Deploy the latest `apps-script/Code.gs` to Apps Script before these features can load their data.
 - Dashboard numbers are based on recorded store data, not website visits or conversion rates. Those require a separate web-analytics integration and visitor consent setup.
 
+## Seasonal storefront theme
+The optional Christmas treatment is kept in `web/christmas-theme.js` and `web/christmas-theme.css`. It preserves the storefront's existing copy and shopping experience, adding a Christmas banner, restrained red/green accents and snowfall. It does not add a public-facing toggle or popup and does not change product, cart or checkout data.
+
+Deploy the latest `apps-script/Code.gs` and run `setup()` once to add the `christmas_mode` setting (existing stores default to on, preserving the current seasonal behavior). Sign in to the web admin, open **Christmas theme**, and switch it on or off; the preference is stored in the Settings sheet and customers see no control. The `CHRISTMAS_MODE` constant in `web/christmas-theme.js` is a developer-level master switch. Set it to `false` to disable the feature in code regardless of the admin setting.
+
+For a local check, run `python -m http.server 8000 --directory web` from the project root and open `http://localhost:8000`. With the configured Apps Script API, use the admin page to enable/disable the theme and reload the storefront to confirm the banner and snow follow the saved setting. The demo catalog defaults to off. Check desktop and mobile widths, cart interactions, and **Reduce motion** (which disables snowfall). To remove the theme after the season, turn it off in admin, remove the theme script include from `web/index.html`, and delete the two theme files; the unused Settings-sheet value can remain.
+
 ## Known limits (be honest with the owner)
 - Admin login is a salted hash + 6h token with 5-attempt throttling, served by Apps Script. This is reasonable for a small shop, not bank-grade. Next step: put a Cloudflare Worker in front of Apps Script and keep the Apps Script URL private.
 - Sheets slows past a few thousand orders. All data access is in `Code.gs`; migrate to Supabase/Postgres later by replacing those functions.
